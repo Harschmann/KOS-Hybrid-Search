@@ -6,11 +6,6 @@ from pathlib import Path
 from rank_bm25 import BM25Okapi
 
 
-def tokenize(text: str):
-    """Simple tokenization: lowercase and split by whitespace."""
-    return text.lower().split()
-
-
 def build_bm25(in_path: str, out_dir: str):
     input_path = Path(in_path)
     output_dir = Path(out_dir)
@@ -23,9 +18,9 @@ def build_bm25(in_path: str, out_dir: str):
     with open(input_path, "r", encoding="utf-8") as f:
         for line in f:
             data = json.loads(line)
-            # Combine title and text for indexing
-            combined_text = f"{data['title']} {data['text']}"
-            corpus.append(tokenize(combined_text))
+            # Aggressive tokenization: lowercase the combined text and then split
+            full_txt = f"{data.get('title', '')} {data.get('text', '')}".lower()
+            corpus.append(full_txt.split())
             doc_ids.append(data["doc_id"])
 
     # Build BM25 index

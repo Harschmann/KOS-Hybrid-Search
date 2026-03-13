@@ -12,14 +12,12 @@ const Search = () => {
     if (!q.trim()) return;
     setLd(true);
     try {
-      const response = await axios.post('http://localhost:8000/search', {
-        q: q,
-        k: k,
-        alpha: alp
-      });
-      setRes(response.data.results);
+      const resp = await axios.post("http://localhost:8080/search", { q: q, k: 10, alpha: alp });
+      // Ensure we grab the 'results' array from the JSON response
+      setRes(resp.data.results || []);
     } catch (err) {
-      console.error("Search failed:", err);
+      console.error("Search error:", err);
+      setRes([]);
     } finally {
       setLd(false);
     }
@@ -41,18 +39,18 @@ const Search = () => {
 
       <div className="flex flex-col md:flex-row gap-4">
         <div className="relative flex-grow">
-          <input 
-            type="text" 
-            value={q} 
-            onChange={(e) => setQ(e.target.value)} 
+          <input
+            type="text"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
             placeholder="Search documents..."
             className="w-full pl-4 pr-12 py-4 text-lg bg-white border border-slate-200 rounded-2xl shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all placeholder:text-slate-400"
           />
         </div>
-        <button 
-          onClick={handleSearch} 
-          disabled={ld} 
+        <button
+          onClick={handleSearch}
+          disabled={ld}
           className="px-8 py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white font-bold rounded-2xl shadow-lg shadow-blue-200 transition-all active:scale-95 flex items-center justify-center min-w-[140px]"
         >
           {ld ? (
@@ -63,7 +61,7 @@ const Search = () => {
           ) : 'Search'}
         </button>
       </div>
-      
+
       <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-3">
         <div className="flex justify-between items-end">
           <label className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Tuning: Alpha ({alp.toFixed(1)})</label>
@@ -72,13 +70,13 @@ const Search = () => {
             <span className={alp === 1 ? "text-blue-600" : ""}>BM25 ONLY</span>
           </div>
         </div>
-        <input 
-          type="range" 
-          min="0" 
-          max="1" 
-          step="0.1" 
-          value={alp} 
-          onChange={(e) => setAlp(parseFloat(e.target.value))} 
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.1"
+          value={alp}
+          onChange={(e) => setAlp(parseFloat(e.target.value))}
           className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
         />
         <div className="flex justify-between text-xs font-medium text-slate-400 px-1">
@@ -93,13 +91,15 @@ const Search = () => {
             <h2 className="text-xl font-bold text-slate-800 px-1">Top Results</h2>
             {res.map((r, i) => (
               <div key={i} className="bg-white border border-slate-100 shadow-sm rounded-2xl p-6 hover:shadow-md transition-shadow group">
-                <div className="flex flex-col gap-4">
-                  <div className="flex justify-between items-start">
-                    <h3 className="text-lg font-bold text-slate-900 break-all leading-tight group-hover:text-blue-600 transition-colors">
-                      {r.doc_id}
-                    </h3>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
+                <div className="flex flex-col gap-1">
+                  <div className="text-xs font-mono text-slate-400 mb-1 truncate">{r.doc_id}</div>
+                  <h3 className="text-lg font-bold text-slate-800 leading-tight group-hover:text-blue-600 transition-colors mb-2">
+                    {r.title}
+                  </h3>
+                  <p className="text-sm text-slate-600 mb-4 line-clamp-3 leading-relaxed">
+                    {r.snip}
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-50">
                     <Badge label="SCORE" val={r.score} color="bg-blue-50 text-blue-700" />
                     <Badge label="BM25" val={r.bm25_score} />
                     <Badge label="VEC" val={r.vec_score} />

@@ -6,7 +6,7 @@ from pathlib import Path
 from sentence_transformers import SentenceTransformer
 
 class Searcher:
-    def __init__(self, bm25_p="data/index/bm25/index.pkl", vec_p="data/index/vector/index.bin", ids_p="data/index/vector/doc_ids.json"):
+    def __init__(self, bm25_p="data/index/bm25/index.pkl", vec_p="data/index/vector/index.bin", ids_p="data/index/vector/doc_ids.json", docs_p="data/processed/docs.jsonl"):
         with open(bm25_p, "rb") as f:
             d = pickle.load(f)
             self.bm25 = d["bm25"]
@@ -14,6 +14,13 @@ class Searcher:
         
         with open(ids_p, "r") as f:
             self.v_ids = json.load(f)
+
+        self.docs = {}
+        if Path(docs_p).exists():
+            with open(docs_p, "r") as f:
+                for l in f:
+                    d = json.loads(l)
+                    self.docs[d["doc_id"]] = d
             
         self.mod = SentenceTransformer("all-MiniLM-L6-v2", device="cpu")
         dim = self.mod.get_sentence_embedding_dimension()
@@ -27,36 +34,31 @@ class Searcher:
         return (arr - mn) / (mx - mn)
 
     def query(self, q: str, k: int, alpha: float):
-        # BM25 scores
         tk = q.lower().split()
-        b_sc = np.array(self.bm25.get_scores(tk))
-        n_b = self._norm(b_sc)
-
-        # Vector scores
+        bs = np.array(self.bm25.get_scores(tk))
         emb = self.mod.encode([q], convert_to_numpy=True)
-        v_idx, v_dist = self.hnsw.knn_query(emb, k=len(self.v_ids))
-        v_idx, v_dist = v_idx[0], v_dist[0]
-        
-        # Map HNSW results back to full corpus order for fusion
-        v_sc_full = np.zeros(len(self.v_ids))
-        v_sc_full[v_idx] = v_dist
-        # Invert distance: 1.0 - norm_dist (lower distance is better)
-        n_v = 1.0 - self._norm(v_sc_full)
-
-        # Fusion
-        f_sc = alpha * n_b + (1.0 - alpha) * n_v
-        
-        # Get top k
-        idx = np.argsort(f_sc)[::-1][:k]
+        n = len(self.docs)
+        idx, dist = self.hnsw.knn_query(emb, k=n)
+        vs = np.zeros(n)
+        vs[idx[0]] = dist[0]
+        nb, nv = self._norm(bs), self._norm(vs)
         res = []
-        for i in idx:
+        for i in range(n):
+            did = self.b_ids[i]
+            d = self.docs.get(did, {})
+            sc = alpha * nb[i] + (1.0 - alpha) * (1.0 - nv[i])
+            txt = d.get("text", "")
             res.append({
-                "doc_id": self.b_ids[i],
-                "bm25_score": float(b_sc[i]),
-                "vec_score": float(v_sc_full[i]),
-                "score": float(f_sc[i])
+                "doc_id": did,
+                "title": d.get("title", "Unknown"),
+                "snip": txt[:150] + "..." if len(txt) > 150 else txt,
+                "bm25_score": float(bs[i]),
+                "vec_score": float(vs[i]),
+                "score": float(sc)
             })
-        return res
+        res.sort(key=lambda x: x["score"], reverse=True)
+        res = [r for r in res if r["score"] > 0.0]
+        return res[:k]
 
 if __name__ == "__main__":
     s = Searcher()
