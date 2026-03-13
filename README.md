@@ -3,6 +3,9 @@
 ## Overview
 KOS is a locally-hosted hybrid search engine designed for high-performance retrieval by combining **sparse (BM25)** and **dense (Vector/HNSW)** methods. This project provides a complete end-to-end pipeline from document ingestion and indexing to a modern search interface with real-time telemetry.
 
+### 🎬 Project Walkthrough Video
+**[Click here to watch the system demonstration](https://drive.google.com/file/d/1nh-2zrYwSiEE66sN02uaBlY0UF1NGtC-/view?usp=sharing)**
+
 ## Quickstart
 Launch the full stack (FastAPI backend and React frontend) using the provided orchestration script:
 
