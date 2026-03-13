@@ -1,4 +1,19 @@
-1. In backend/app/index_bm25.py, update the build_bm25 function to ensure aggressive tokenization. When building the corpus list, extract the text and title, convert them entirely to lowercase, and then .split(). Keep the rest of the logic identical and save the pickle file.
-2. In backend/app/search.py, rewrite the query method in the Searcher class to fix the retrieval bottleneck. First, tokenize the query q using .lower().split(). Get the BM25 scores for ALL documents using self.bm25.get_scores(). Then, query hnswlib using k=len(self.docs) to get the vector distances for ALL documents. Apply Min-Max scaling to both full arrays. Iterate through all documents to calculate the combined score, sort the entire list in descending order, and return the top k results. Keep variable names short.
-3. In backend/scripts/fetch_corpus.py, update the script to use the actual Wikipedia article title for the filename instead of doc_{n}.txt. Clean the title string to remove invalid filesystem characters (replace spaces with underscores, remove slashes). Save the file as data/raw/{clean_title}.txt. Write the extract to the file. Keep variable names short.
-4. In backend/app/ingest.py, ensure the output docs.jsonl file is strictly opened in write mode ('w') rather than append mode ('a'). This ensures the processed data is a 1-to-1 mirror of the current raw directory and prevents duplicate entries. Keep variable names short.
+# Break / Fix Log
+
+## 9.1 Scenario A: Semantic Index Mismatch
+* **Inject:** Changed the embedding model in `search.py` from `all-MiniLM-L6-v2` (384 dimensions) to a dummy model name with a different assumed dimension, without deleting or rebuilding `data/index/vector/hnsw_index.bin`.
+* **Expected:** The FastAPI server should either crash on startup or return invalid results because the pre-compiled HNSW binary expects 384 dimensions, but the new model outputs a different size.
+* **Observed:** `hnswlib` threw a low-level C++ runtime error during the `index.load_index()` call, causing Uvicorn to crash completely.
+* **Fix:** Added startup validation in `backend/app/search.py`. The `Searcher` class now explicitly wraps the vector index loading in a `try/except` block. If it fails to load or the dimensions are mismatched, it blocks startup and raises a clear `RuntimeError("Semantic index mismatch: Please rebuild the vector index via index.py")`.
+
+## 9.2 Scenario B: Schema Migration Break
+* **Inject:** Manually added a new feature requirement for a `user_id` column in the SQLite `logs` table, but skipped writing a database migration script. Restarted the server.
+* **Expected:** The `POST /search` API endpoint fails to write to the telemetry database because the `INSERT` SQL statement references a column that doesn't exist in the v1 schema, causing the dashboard to break.
+* **Observed:** FastAPI returned a 500 Internal Server Error during search due to an `sqlite3.OperationalError: no such column: user_id`.
+* **Fix:** Implemented a lightweight, native migration strategy in `backend/app/main.py`. During the `init_db()` phase, the system now uses a `try/except` block to execute an `ALTER TABLE logs ADD COLUMN user_id TEXT` statement. If the column already exists, it silently catches the `OperationalError` and proceeds, successfully migrating v1 databases to v2 without heavy ORM tools like Alembic.
+
+## 9.3 Scenario C: Hybrid Scoring Regression
+* **Inject:** Removed the safety fallback in the Min-Max normalization function `(score - min_val) / (max_val - min_val)` within `search.py` and submitted a query where all returned documents had the exact same BM25 score (e.g., a query that matches nothing, or matches everything equally).
+* **Expected:** A `ZeroDivisionError` because `max_val` and `min_val` are identical, resulting in `NaN` scores and completely breaking the frontend ranking.
+* **Observed:** Python threw a `ZeroDivisionError`, returning HTTP 500 to the frontend and causing the React UI to render empty cards. The evaluation harness also failed.
+* **Fix:** Added a conditional fallback: `if max_val == min_val: return 1.0` (or 0.0) to safely handle uniform score distributions. To prevent future regressions, added `test_hybrid_scoring_regression()` to `backend/tests/test_api.py` to ensure queries generating identical scores do not produce `NaN` or 500 errors.

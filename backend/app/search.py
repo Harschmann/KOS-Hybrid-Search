@@ -24,8 +24,11 @@ class Searcher:
             
         self.mod = SentenceTransformer("all-MiniLM-L6-v2", device="cpu")
         dim = self.mod.get_sentence_embedding_dimension()
-        self.hnsw = hnswlib.Index(space='l2', dim=dim)
-        self.hnsw.load_index(vec_p)
+        try:
+            self.hnsw = hnswlib.Index(space='l2', dim=dim)
+            self.hnsw.load_index(vec_p)
+        except Exception as e:
+            raise RuntimeError("Semantic index mismatch: Please rebuild the vector index via index.py. Details: " + str(e))
 
     def _norm(self, x):
         arr = np.array(x)

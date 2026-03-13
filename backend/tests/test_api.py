@@ -20,3 +20,12 @@ def test_search():
     data = response.json()
     assert "results" in data
     assert "latency_ms" in data
+
+def test_hybrid_scoring_regression():
+    payload = {"q": "the", "k": 5, "alpha": 0.5}
+    response = client.post("/search", json=payload)
+    assert response.status_code == 200
+    results = response.json()["results"]
+    for r in results:
+        assert r["score"] is not None
+        assert r["score"] == r["score"] # NaN check

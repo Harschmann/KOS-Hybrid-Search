@@ -17,6 +17,13 @@ app.add_middleware(
 )
 db_p = "data/metrics/search_logs.db"
 init_db(db_p)
+try:
+    conn = sqlite3.connect(db_p)
+    conn.execute("ALTER TABLE logs ADD COLUMN user_id TEXT DEFAULT 'anonymous'")
+    conn.commit()
+    conn.close()
+except sqlite3.OperationalError:
+    pass
 searcher = Searcher()
 
 class SearchReq(BaseModel):
